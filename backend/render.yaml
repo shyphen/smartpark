@@ -1,0 +1,41 @@
+# render.yaml — SmartPark Backend Deployment Config
+# ===================================================
+# This file lets Render auto-configure the service.
+# 1. Push your project to GitHub
+# 2. Connect repo in Render Dashboard
+# 3. Render reads this file and deploys automatically
+
+services:
+  - type: web
+    name: smartpark-api
+    runtime: node
+    region: singapore   # closest to India — change to: oregon, ohio, frankfurt, etc.
+    plan: free
+
+    # Build & start
+    buildCommand: npm install
+    startCommand: node server.js
+
+    # Root directory (if your repo has both frontend + backend)
+    rootDir: backend
+
+    # Health check — Render pings this to verify service is up
+    healthCheckPath: /api/health
+
+    # Environment variables (set secret values in Render dashboard!)
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: JWT_SECRET
+        generateValue: true           # Render auto-generates a secure random secret
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: ADMIN_PASS
+        value: smartpark@2024         # ⚠️ Change this in Render dashboard → Environment
+      - key: DB_PATH
+        value: ./smartpark.db
+      # After deploying frontend to Netlify, add your Netlify URL here:
+      # - key: ALLOWED_ORIGIN
+      #   value: https://your-app-name.netlify.app

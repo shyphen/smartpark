@@ -1,0 +1,15 @@
+{
+  "name": "smartpark-frontend",
+  "version": "1.0.0",
+  "description": "SmartPark Parking Management System",
+  "scripts": {
+    "start": "npx serve . -p 3000 --no-clipboard",
+    "dev": "npx serve . -p 3000 --no-clipboard"
+  },
+  "keywords": [
+    "parking",
+    "upi",
+    "firebase"
+  ],
+  "license": "MIT"
+}

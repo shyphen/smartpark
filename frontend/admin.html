@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SmartPark – Admin Dashboard</title>
+    <link rel="stylesheet" href="shared.css" />
+    <!-- SmartPark API client (backend bridge) -->
+    <script src="api-client.js"></script>
+    <script src="parking-core.js"></script>
+    <style>
+        /* Admin-specific overrides */
+        .admin-sidebar .sidebar-link.active {
+            border-left: 3px solid var(--purple);
+            padding-left: 9px;
+            color: #a78bfa;
+            background: rgba(124, 58, 237, .1);
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 28px;
+        }
+
+        .kpi-card {
+            background: var(--bg-card);
+            border: 1px solid var(--bg-border);
+            border-radius: var(--r-md);
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .kpi-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            transform: translate(30px, -30px);
+            opacity: .15;
+        }
+
+        .kpi-card.kpi-rev::before {
+            background: var(--green);
+        }
+
+        .kpi-card.kpi-today::before {
+            background: var(--blue);
+        }
+
+        .kpi-card.kpi-occ::before {
+            background: var(--purple);
+        }
+
+        .kpi-card.kpi-users::before {
+            background: var(--amber);
+        }
+
+        .kpi-label {
+            font-size: 11px;
+            color: var(--text-2);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: .6px;
+            margin-bottom: 8px;
+        }
+
+        .kpi-val {
+            font-size: 30px;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+            line-height: 1;
+            margin-bottom: 6px;
+        }
+
+        .kpi-sub {
+            font-size: 12px;
+            color: var(--text-3);
+        }
+
+        /* Admin grid slot */
+        .admin-slot {
+            aspect-ratio: 1;
+            border-radius: var(--r-sm);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+            border: 1.5px solid;
+            cursor: pointer;
+            position: relative;
+            transition: var(--transition);
+        }
+
+        .admin-slot:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.2);
+        }
+
+        .admin-slot.free-BIKE {
+            background: rgba(124, 58, 237, .1);
+            border-color: rgba(124, 58, 237, .35);
+            color: #a78bfa;
+        }
+
+        .admin-slot.free-CAR {
+            background: rgba(59, 130, 246, .1);
+            border-color: rgba(59, 130, 246, .35);
+            color: var(--blue);
+        }
+
+        .admin-slot.free-TRUCK {
+            background: rgba(245, 158, 11, .1);
+            border-color: rgba(245, 158, 11, .35);
+            color: var(--amber);
+        }
+
+        .admin-slot.occ-BIKE {
+            background: rgba(124, 58, 237, .28);
+            border-color: #7c3aed;
+            color: #c4b5fd;
+        }
+
+        .admin-slot.occ-CAR {
+            background: rgba(59, 130, 246, .28);
+            border-color: var(--blue);
+            color: #93c5fd;
+        }
+
+        .admin-slot.occ-TRUCK {
+            background: rgba(245, 158, 11, .28);
+            border-color: var(--amber);
+            color: #fcd34d;
+        }
+
+        .admin-slot .a-num {
+            font-size: 9px;
+            color: var(--text-3);
+            margin-top: 2px;
+        }
+
+        .admin-slot .a-plate {
+            font-size: 8px;
+            color: var(--text-2);
+            max-width: 88px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* Revenue bar chart */
+        .rev-chart {
+            display: flex;
+            align-items: flex-end;
+            gap: 6px;
+            height: 120px;
+            padding: 0 4px;
+        }
+
+        .rev-bar-wrap {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .rev-bar {
+            width: 100%;
+            border-radius: 4px 4px 0 0;
+            background: linear-gradient(to top, var(--blue), #6366f1);
+            min-height: 4px;
+            transition: height .4s ease;
+        }
+
+        .rev-bar-lbl {
+            font-size: 9px;
+            color: var(--text-3);
+        }
+
+        /* Users table */
+        .user-avatar-sm {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--bg-card-2);
+            border: 1.5px solid var(--bg-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--blue);
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Navbar -->
+    <nav class="sp-nav">
+        <div class="sp-nav-brand">
+            <div class="sp-nav-logo">🏢</div>
+            <div class="sp-nav-brand-name">Smart<span>Park</span> <span
+                    style="font-size:10px;color:var(--purple);background:rgba(124,58,237,.15);padding:2px 7px;border-radius:99px;margin-left:4px">Admin</span>
+            </div>
+        </div>
+        <div class="sp-nav-right">
+            <button class="btn btn-ghost btn-sm" onclick="refreshAll()">🔄 Refresh</button>
+            <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2)">
+                <span
+                    style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--purple),var(--blue));display:flex;align-items:center;justify-content:center;font-size:12px">🔐</span>
+                Administrator
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="adminLogout()">Sign Out</button>
+        </div>
+    </nav>
+
+    <!-- Admin Layout -->
+    <div class="admin-layout">
+        <!-- Sidebar -->
+        <aside class="admin-sidebar">
+            <div class="sidebar-section-label">Dashboard</div>
+            <button class="sidebar-link active" id="sl-overview" onclick="gotoSection('overview')">
+                <span class="sl-icon">📊</span> Overview
+            </button>
+            <button class="sidebar-link" id="sl-parking" onclick="gotoSection('parking')">
+                <span class="sl-icon">🏗️</span> Parking Grid
+            </button>
+            <div class="sidebar-section-label" style="margin-top:8px">Management</div>
+            <button class="sidebar-link" id="sl-vehicles" onclick="gotoSection('vehicles')">
+                <span class="sl-icon">🚗</span> Vehicles
+            </button>
+            <button class="sidebar-link" id="sl-transactions" onclick="gotoSection('transactions')">
+                <span class="sl-icon">💳</span> Transactions
+            </button>
+            <button class="sidebar-link" id="sl-users" onclick="gotoSection('users')">
+                <span class="sl-icon">👤</span> Users
+            </button>
+            <div class="sidebar-section-label" style="margin-top:8px">System</div>
+            <button class="sidebar-link" id="sl-logs" onclick="gotoSection('logs')">
+                <span class="sl-icon">📋</span> Activity Logs
+            </button>
+            <button class="sidebar-link" id="sl-settings" onclick="gotoSection('settings')">
+                <span class="sl-icon">⚙️</span> Settings
+            </button>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="admin-main">
+
+            <!-- ===== OVERVIEW ===== -->
+            <div class="admin-section active" id="sec-overview">
+                <h2 class="section-title">Dashboard Overview</h2>
+                <p class="section-sub">Real-time parking lot performance</p>
+
+                <!-- KPIs -->
+                <div class="kpi-grid">
+                    <div class="kpi-card kpi-rev">
+                        <div class="kpi-label">Total Revenue</div>
+                        <div class="kpi-val" id="kpi-rev" style="color:var(--green)">₹0</div>
+                        <div class="kpi-sub" id="kpi-rev-txns">0 transactions</div>
+                    </div>
+                    <div class="kpi-card kpi-today">
+                        <div class="kpi-label">Today's Revenue</div>
+                        <div class="kpi-val" id="kpi-today" style="color:var(--blue)">₹0</div>
+                        <div class="kpi-sub" id="kpi-today-txns">0 today</div>
+                    </div>
+                    <div class="kpi-card kpi-occ">
+                        <div class="kpi-label">Occupancy</div>
+                        <div class="kpi-val" id="kpi-occ" style="color:#a78bfa">0%</div>
+                        <div class="kpi-sub" id="kpi-occ-detail">0/18 slots used</div>
+                    </div>
+                    <div class="kpi-card kpi-users">
+                        <div class="kpi-label">Registered Users</div>
+                        <div class="kpi-val" id="kpi-users" style="color:var(--amber)">0</div>
+                        <div class="kpi-sub">total accounts</div>
+                    </div>
+                </div>
+
+                <!-- Slot summary -->
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:28px">
+                    <div class="card card-sm">
+                        <div
+                            style="font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:12px;text-transform:uppercase;letter-spacing:.6px">
+                            Slots by Type</div>
+                        <div class="flex col gap-10" id="slot-by-type"></div>
+                    </div>
+                    <div class="card card-sm">
+                        <div
+                            style="font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:12px;text-transform:uppercase;letter-spacing:.6px">
+                            Revenue by Type</div>
+                        <div class="flex col gap-10" id="rev-by-type"></div>
+                    </div>
+                </div>
+
+                <!-- Recent activity -->
+                <div class="card">
+                    <div class="flex items-center justify-between" style="margin-bottom:16px">
+                        <div style="font-size:14px;font-weight:700">Recent Activity</div>
+                        <button class="btn btn-ghost btn-sm" onclick="gotoSection('logs')">View All →</button>
+                    </div>
+                    <div class="log-feed" id="ovw-log" style="max-height:300px"></div>
+                </div>
+            </div>
+
+            <!-- ===== PARKING GRID ===== -->
+            <div class="admin-section" id="sec-parking">
+                <h2 class="section-title">Parking Grid</h2>
+                <p class="section-sub">Live view of all slots — click an occupied slot to manage it</p>
+
+                <!-- Quick park form -->
+                <div class="card" style="margin-bottom:24px;padding:20px">
+                    <div style="font-size:14px;font-weight:700;margin-bottom:16px">⚡ Quick Park</div>
+                    <div style="display:grid;grid-template-columns:1fr 140px 140px auto;gap:12px;align-items:end">
+                        <div class="form-group">
+                            <label class="form-label">Vehicle Number</label>
+                            <input class="form-input" id="qp-num" placeholder="KA01AB1234"
+                                oninput="this.value=this.value.toUpperCase()" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Type</label>
+                            <select class="form-input" id="qp-type">
+                                <option>BIKE</option>
+                                <option selected>CAR</option>
+                                <option>TRUCK</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">User ID (opt)</label>
+                            <input class="form-input" id="qp-user" placeholder="user id" />
+                        </div>
+                        <button class="btn btn-primary" onclick="adminPark()">Park →</button>
+                    </div>
+                </div>
+
+                <div id="admin-grid-container"></div>
+            </div>
+
+            <!-- ===== VEHICLES ===== -->
+            <div class="admin-section" id="sec-vehicles">
+                <h2 class="section-title">Active Vehicles</h2>
+                <p class="section-sub">All currently parked vehicles with live billing</p>
+                <div class="card" style="padding:0;overflow:hidden">
+                    <div
+                        style="padding:16px;border-bottom:1px solid var(--bg-border);display:flex;align-items:center;justify-content:space-between">
+                        <input class="form-input" id="veh-search" placeholder="🔍 Search vehicle number…"
+                            style="max-width:280px" oninput="renderVehicles()" />
+                        <div style="font-size:12px;color:var(--text-2)" id="veh-count">0 vehicles</div>
+                    </div>
+                    <div id="vehicles-table-wrap" style="overflow-x:auto">
+                        <table class="sp-table">
+                            <thead>
+                                <tr>
+                                    <th>Vehicle</th>
+                                    <th>Type</th>
+                                    <th>Floor/Slot</th>
+                                    <th>Entry Time</th>
+                                    <th>Duration</th>
+                                    <th>Est. Bill</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="vehicles-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== TRANSACTIONS ===== -->
+            <div class="admin-section" id="sec-transactions">
+                <h2 class="section-title">Transactions</h2>
+                <p class="section-sub">All payment records</p>
+                <div class="card" style="padding:0;overflow:hidden">
+                    <div
+                        style="padding:16px;border-bottom:1px solid var(--bg-border);display:flex;align-items:center;gap:12px">
+                        <input class="form-input" id="txn-search" placeholder="🔍 Search TXN ID or vehicle…"
+                            style="max-width:300px" oninput="renderTransactions()" />
+                        <div style="font-size:12px;color:var(--text-2);margin-left:auto" id="txn-revenue-total"></div>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table class="sp-table">
+                            <thead>
+                                <tr>
+                                    <th>TXN ID</th>
+                                    <th>Vehicle</th>
+                                    <th>User</th>
+                                    <th>Amount</th>
+                                    <th>Method</th>
+                                    <th>Duration</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="txn-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== USERS ===== -->
+            <div class="admin-section" id="sec-users">
+                <h2 class="section-title">Registered Users</h2>
+                <p class="section-sub">All user accounts</p>
+                <div class="card" style="padding:0;overflow:hidden">
+                    <div style="overflow-x:auto">
+                        <table class="sp-table">
+                            <thead>
+                                <tr>
+                                    <th>User</th>
+                                    <th>Email</th>
+                                    <th>Phone</th>
+                                    <th>Provider</th>
+                                    <th>Joined</th>
+                                    <th>Transactions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="users-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== LOGS ===== -->
+            <div class="admin-section" id="sec-logs">
+                <h2 class="section-title">Activity Logs</h2>
+                <p class="section-sub">Full system event history</p>
+                <div class="card">
+                    <div class="flex items-center justify-between" style="margin-bottom:16px">
+                        <div style="display:flex;gap:8px">
+                            <button class="btn btn-ghost btn-sm" id="log-filter-all"
+                                onclick="setLogFilter('')">All</button>
+                            <button class="btn btn-ghost btn-sm" id="log-filter-park" onclick="setLogFilter('park')">🅿️
+                                Park</button>
+                            <button class="btn btn-ghost btn-sm" id="log-filter-exit" onclick="setLogFilter('exit')">💳
+                                Exit</button>
+                            <button class="btn btn-ghost btn-sm" id="log-filter-auth" onclick="setLogFilter('auth')">🔐
+                                Auth</button>
+                        </div>
+                        <button class="btn btn-ghost btn-sm" id="log-clear-btn" onclick="clearLogs()">🗑 Clear</button>
+                    </div>
+                    <div class="log-feed" id="full-log" style="max-height:580px"></div>
+                </div>
+            </div>
+
+            <!-- ===== SETTINGS ===== -->
+            <div class="admin-section" id="sec-settings">
+                <h2 class="section-title">Settings</h2>
+                <p class="section-sub">Parking lot configuration</p>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+                    <div class="card">
+                        <div style="font-size:14px;font-weight:700;margin-bottom:16px">💰 Rate Configuration</div>
+                        <div class="flex col gap-12">
+                            <div class="form-group">
+                                <label class="form-label">🛵 Bike Rate (₹/hr)</label>
+                                <input class="form-input" id="rate-bike" type="number" value="20" />
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">🚗 Car Rate (₹/hr)</label>
+                                <input class="form-input" id="rate-car" type="number" value="50" />
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">🚛 Truck Rate (₹/hr)</label>
+                                <input class="form-input" id="rate-truck" type="number" value="100" />
+                            </div>
+                            <button class="btn btn-primary" onclick="saveRates()">Save Rates</button>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div style="font-size:14px;font-weight:700;margin-bottom:16px">🏦 Payment Config</div>
+                        <div class="flex col gap-12">
+                            <div class="form-group">
+                                <label class="form-label">Merchant UPI ID</label>
+                                <input class="form-input" id="set-upi" value="anuraganand8522@oksbi" />
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Merchant Name</label>
+                                <input class="form-input" id="set-upi-name" value="SmartPark Parking" />
+                            </div>
+                            <button class="btn btn-primary" onclick="saveUpi()">Save UPI</button>
+                            <div
+                                style="margin-top:8px;padding:12px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:var(--r-sm)">
+                                <div style="font-size:12px;font-weight:700;color:var(--red);margin-bottom:6px">⚠️ Danger
+                                    Zone</div>
+                                <button class="btn btn-red btn-sm" onclick="clearAllData()">Clear All Parking
+                                    Data</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div style="font-size:14px;font-weight:700;margin-bottom:16px">📊 System Info</div>
+                        <div class="flex col gap-8">
+                            <div class="flex justify-between" style="font-size:13px">
+                                <span style="color:var(--text-2)">Floors</span><span class="mono">3</span>
+                            </div>
+                            <div class="flex justify-between" style="font-size:13px">
+                                <span style="color:var(--text-2)">Slots per floor</span><span class="mono">6</span>
+                            </div>
+                            <div class="flex justify-between" style="font-size:13px">
+                                <span style="color:var(--text-2)">Total capacity</span><span class="mono">18</span>
+                            </div>
+                            <div class="flex justify-between" style="font-size:13px">
+                                <span style="color:var(--text-2)">Algorithm</span><span
+                                    class="mono badge badge-blue">MinHeap O(log n)</span>
+                            </div>
+                            <div class="flex justify-between" style="font-size:13px">
+                                <span style="color:var(--text-2)">Lookup</span><span
+                                    class="mono badge badge-green">HashMap O(1)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Slot Management Modal -->
+    <div id="slot-modal" class="sp-modal-overlay">
+        <div class="sp-modal" onclick="event.stopPropagation()">
+            <div class="sp-modal-header">
+                <h3>🚗 Slot Details</h3>
+                <button class="sp-modal-close" onclick="closeSlotModal()">✕</button>
+            </div>
+            <div class="sp-modal-body" id="slot-modal-body"></div>
+        </div>
+    </div>
+
+    <div id="sp-toast"></div>
+    <script src="admin.js"></script>
+</body>
+
+</html>

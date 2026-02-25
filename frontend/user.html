@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SmartPark – My Parking</title>
+    <link rel="stylesheet" href="shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <!-- SmartPark API client (backend bridge) -->
+    <script src="api-client.js"></script>
+    <script src="parking-core.js"></script>
+</head>
+
+<body>
+    <!-- Navbar -->
+    <nav class="sp-nav">
+        <div class="sp-nav-brand">
+            <div class="sp-nav-logo">🏢</div>
+            <div class="sp-nav-brand-name">Smart<span>Park</span></div>
+        </div>
+        <div class="sp-nav-right">
+            <div class="sp-nav-user">
+                <div class="sp-nav-avatar" id="nav-avatar">U</div>
+                <span id="nav-name">Loading…</span>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="logout()">Sign Out</button>
+        </div>
+    </nav>
+
+    <!-- Main Layout -->
+    <div class="user-layout">
+        <!-- Left column -->
+        <div class="flex col gap-24">
+
+            <!-- My Vehicle Card -->
+            <div id="my-vehicle-card" class="user-spot-card hidden">
+                <div class="flex items-center justify-between" style="margin-bottom:12px">
+                    <div class="badge badge-green">🚘 Currently Parked</div>
+                    <div class="badge badge-gray" id="mv-timer" style="font-family:monospace">00:00</div>
+                </div>
+                <div class="spot-plate" id="mv-plate">MH12AB1234</div>
+                <div style="margin:8px 0;font-size:12px;color:var(--text-2)" id="mv-slot-info">Floor 1 · Slot 4 · CAR
+                </div>
+                <div class="flex items-center justify-between" style="margin-top:12px">
+                    <div>
+                        <div style="font-size:11px;color:var(--text-2);margin-bottom:2px">Estimated Bill</div>
+                        <div class="spot-amount" id="mv-amount">₹0.00</div>
+                    </div>
+                    <button class="btn btn-green btn-lg" onclick="openPayModal()">💳 Pay & Exit</button>
+                </div>
+            </div>
+
+            <!-- No vehicle state -->
+            <div id="no-vehicle-card" class="card">
+                <div style="text-align:center;padding:20px 0">
+                    <div style="font-size:48px;margin-bottom:12px">🅿️</div>
+                    <h3 style="font-size:16px;font-weight:700;margin-bottom:6px">No Active Parking</h3>
+                    <p style="font-size:13px;color:var(--text-2)">Park your vehicle below to get started</p>
+                </div>
+            </div>
+
+            <!-- Park Vehicle Form -->
+            <div class="card">
+                <h3 style="font-size:15px;font-weight:700;margin-bottom:4px">🚗 Park My Vehicle</h3>
+                <p style="font-size:12px;color:var(--text-2);margin-bottom:16px">Enter your vehicle number to find a
+                    slot</p>
+                <div class="flex col gap-12">
+                    <div class="form-group">
+                        <label class="form-label">Vehicle Number</label>
+                        <input class="form-input" id="park-num" type="text" placeholder="e.g. KA-01-AB-1234"
+                            maxlength="20" oninput="this.value=this.value.toUpperCase()" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Vehicle Type</label>
+                        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px" id="type-btns">
+                            <button class="btn btn-ghost" id="t-BIKE" onclick="selectVType('BIKE')">🛵 Bike<br><span
+                                    style="font-size:10px;color:var(--text-3)">₹20/hr</span></button>
+                            <button class="btn btn-ghost active-type" id="t-CAR" onclick="selectVType('CAR')">🚗
+                                Car<br><span style="font-size:10px;color:var(--text-3)">₹50/hr</span></button>
+                            <button class="btn btn-ghost" id="t-TRUCK" onclick="selectVType('TRUCK')">🚛 Truck<br><span
+                                    style="font-size:10px;color:var(--text-3)">₹100/hr</span></button>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn btn-primary btn-full" style="margin-top:16px" onclick="parkVehicle()">
+                    Find &amp; Assign Slot →
+                </button>
+            </div>
+
+            <!-- Rates info -->
+            <div class="card card-sm">
+                <div style="font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:12px">📋 RATE CARD</div>
+                <div class="flex col gap-8">
+                    <div class="flex justify-between" style="font-size:13px">
+                        <span>🛵 Bike</span><span class="mono" style="color:var(--green)">₹20/hr</span>
+                    </div>
+                    <div class="flex justify-between" style="font-size:13px">
+                        <span>🚗 Car</span><span class="mono" style="color:var(--blue)">₹50/hr</span>
+                    </div>
+                    <div class="flex justify-between" style="font-size:13px">
+                        <span>🚛 Truck</span><span class="mono" style="color:var(--amber)">₹100/hr</span>
+                    </div>
+                    <div class="divider" style="margin:4px 0"></div>
+                    <div style="font-size:11px;color:var(--text-3)">Minimum 1 hour charged. Billed per hour.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right column: Parking Map -->
+        <div class="card" style="padding:20px">
+            <div class="flex items-center justify-between" style="margin-bottom:16px">
+                <div>
+                    <h3 style="font-size:15px;font-weight:700">Live Parking Map</h3>
+                    <p style="font-size:12px;color:var(--text-2)" id="map-stats">Loading…</p>
+                </div>
+                <div style="display:flex;gap:8px;font-size:11px;align-items:center">
+                    <span style="display:flex;align-items:center;gap:4px"><span
+                            style="width:8px;height:8px;border-radius:50%;background:var(--blue);display:inline-block"></span>Free</span>
+                    <span style="display:flex;align-items:center;gap:4px"><span
+                            style="width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,0.2);display:inline-block"></span>Occupied</span>
+                    <span style="display:flex;align-items:center;gap:4px"><span
+                            style="width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;box-shadow:0 0 6px var(--green)"></span>Yours</span>
+                </div>
+            </div>
+            <div id="parking-map"></div>
+        </div>
+    </div>
+
+    <!-- Payment Modal -->
+    <div id="pay-modal" class="sp-modal-overlay">
+        <div class="pay-modal-box" onclick="event.stopPropagation()">
+
+            <!-- Step 1: Methods -->
+            <div id="pay-s1">
+                <div class="pay-header">
+                    <div class="pay-brand">
+                        <div class="pay-brand-logo">⚡</div>
+                        <div>
+                            <div class="pay-brand-name">SmartPark Pay</div>
+                            <div class="pay-brand-sub">Powered by UPI · Secure</div>
+                        </div>
+                    </div>
+                    <button class="sp-modal-close" onclick="closePayModal()">✕</button>
+                </div>
+
+                <div class="pay-bill-strip">
+                    <div class="pay-strip-top">
+                        <span id="pb-plate" style="font-family:monospace;font-weight:800"></span>
+                        <span id="pb-badge" class="badge"></span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <div style="font-size:11px;color:var(--text-2);margin-bottom:2px">Total Amount Due</div>
+                            <div class="pay-amount-big" id="pb-amount">₹0</div>
+                        </div>
+                        <div style="text-align:right;font-size:12px;color:var(--text-2)">
+                            <div id="pb-duration"></div>
+                            <div id="pb-slot"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pay-method-label">Choose Payment Method</div>
+                <div class="pay-methods">
+                    <button class="pay-method-btn active" id="pmbtn-upi" onclick="selMethod('upi')"><span
+                            class="pm-icon">📱</span>UPI</button>
+                    <button class="pay-method-btn" id="pmbtn-card" onclick="selMethod('card')"><span
+                            class="pm-icon">💳</span>Card</button>
+                    <button class="pay-method-btn" id="pmbtn-netbanking" onclick="selMethod('netbanking')"><span
+                            class="pm-icon">🏦</span>Net Banking</button>
+                    <button class="pay-method-btn" id="pmbtn-wallet" onclick="selMethod('wallet')"><span
+                            class="pm-icon">👛</span>Wallet</button>
+                </div>
+
+                <!-- UPI (Real) -->
+                <div id="pf-upi" class="pay-form active">
+                    <div class="qr-center">
+                        <div class="qr-box">
+                            <div id="the-qr"></div>
+                        </div>
+                        <p class="qr-hint">📷 Scan with any UPI app to pay</p>
+                        <div class="qr-apps">
+                            <span class="qr-app-chip" style="background:#4285f4">G Pay</span>
+                            <span class="qr-app-chip" style="background:#5f259f">PhonePe</span>
+                            <span class="qr-app-chip" style="background:#00B9F1">Paytm</span>
+                            <span class="qr-app-chip" style="background:#ff6600">BHIM</span>
+                        </div>
+                    </div>
+                    <div class="upi-or" style="margin:10px 0">or pay directly</div>
+                    <div class="merchant-card">
+                        <div class="merchant-row"><span class="m-label">Pay To</span>
+                            <div style="display:flex;align-items:center;gap:6px">
+                                <span class="m-upi" id="m-upi-id"></span>
+                                <button class="copy-btn" onclick="copyUpi()">📋</button>
+                            </div>
+                        </div>
+                        <div class="merchant-row"><span class="m-label">Merchant</span><span class="m-val">SmartPark
+                                Parking Lot</span></div>
+                        <div class="merchant-row"><span class="m-label">Amount</span><span class="m-amount"
+                                id="m-upi-amt"></span></div>
+                    </div>
+                    <a id="upi-dl" class="btn-open-upi" style="display:flex;margin-top:10px"
+                        onclick="clickUpiOpen(event)" href="#">
+                        <span>📱 Open UPI App</span>
+                        <span style="font-size:10px;opacity:.7">Works on mobile</span>
+                    </a>
+                    <div class="upi-note" style="margin-top:8px">After paying, click <strong>"I've Paid ✓"</strong> to
+                        confirm</div>
+                </div>
+
+                <!-- Card (Simulated) -->
+                <div id="pf-card" class="pay-form">
+                    <div class="simulated-notice">⚠️ Card payments are simulated — use UPI for real payment.</div>
+                    <div class="flex col gap-10">
+                        <div class="form-group">
+                            <label class="form-label">Card Number</label>
+                            <input class="form-input" id="cn" placeholder="1234 5678 9012 3456" maxlength="19"
+                                oninput="fmtCard(this)" />
+                        </div>
+                        <div class="card-grid-2">
+                            <div class="form-group">
+                                <label class="form-label">Expiry</label>
+                                <input class="form-input" id="cexp" placeholder="MM/YY" maxlength="5"
+                                    oninput="fmtExp(this)" />
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">CVV</label>
+                                <input class="form-input" id="ccvv" type="password" placeholder="•••" maxlength="3" />
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Name on Card</label>
+                            <input class="form-input" id="cname" placeholder="Full Name" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Net Banking -->
+                <div id="pf-netbanking" class="pay-form">
+                    <div class="simulated-notice">⚠️ Net Banking is simulated — use UPI for real payment.</div>
+                    <div class="form-group">
+                        <label class="form-label">Select Bank</label>
+                        <div class="bank-grid">
+                            <button class="bank-btn active" onclick="selBank(this)">SBI</button>
+                            <button class="bank-btn" onclick="selBank(this)">HDFC</button>
+                            <button class="bank-btn" onclick="selBank(this)">ICICI</button>
+                            <button class="bank-btn" onclick="selBank(this)">Axis</button>
+                            <button class="bank-btn" onclick="selBank(this)">Kotak</button>
+                            <button class="bank-btn" onclick="selBank(this)">PNB</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Wallet -->
+                <div id="pf-wallet" class="pay-form">
+                    <div class="simulated-notice">⚠️ Wallet is simulated — use UPI for real payment.</div>
+                    <div class="wallet-grid">
+                        <button class="wallet-btn active" onclick="selWallet(this,'Paytm')"><span class="wallet-icon-sm"
+                                style="background:#00B9F1">P</span>Paytm</button>
+                        <button class="wallet-btn" onclick="selWallet(this,'PhonePe')"><span class="wallet-icon-sm"
+                                style="background:#5f259f">P</span>PhonePe</button>
+                        <button class="wallet-btn" onclick="selWallet(this,'GPay')"><span class="wallet-icon-sm"
+                                style="background:#1a73e8">G</span>GPay</button>
+                        <button class="wallet-btn" onclick="selWallet(this,'Amazon Pay')"><span class="wallet-icon-sm"
+                                style="background:#ff9900">A</span>Amazon</button>
+                    </div>
+                    <div class="form-group" style="margin-top:10px">
+                        <label class="form-label">Mobile Number</label>
+                        <input class="form-input" id="w-mob" placeholder="10-digit number" maxlength="10" type="tel" />
+                    </div>
+                </div>
+
+                <button class="btn-pay-now" id="pay-btn" onclick="submitPayment()"
+                    style="background:linear-gradient(135deg,#4285f4,var(--purple));color:#fff;box-shadow:0 6px 24px rgba(66,133,244,.35)">
+                    <span id="pay-btn-lbl">I've Paid ✓</span>
+                    <span id="pay-btn-amt" style="font-family:monospace;font-size:17px"></span>
+                </button>
+                <div class="pay-secure">🔒 UPI secured by NPCI · 256-bit SSL</div>
+            </div>
+
+            <!-- Step 2: Processing -->
+            <div id="pay-s2" class="hidden">
+                <div class="proc-screen">
+                    <div class="proc-ring">
+                        <div class="proc-ring-inner"></div>
+                        <span class="proc-ring-icon" id="proc-icon">📱</span>
+                    </div>
+                    <div class="proc-title">Confirming Payment</div>
+                    <div class="proc-sub" id="proc-msg">Verifying transaction…</div>
+                    <div class="proc-steps">
+                        <div class="proc-step active" id="ps1"><span class="proc-dot"></span>Initiating payment</div>
+                        <div class="proc-step" id="ps2"><span class="proc-dot"></span>Verifying details</div>
+                        <div class="proc-step" id="ps3"><span class="proc-dot"></span>Checking with bank</div>
+                        <div class="proc-step" id="ps4"><span class="proc-dot"></span>Confirming receipt</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 3: Success -->
+            <div id="pay-s3" class="hidden">
+                <div class="success-screen">
+                    <svg class="success-svg" viewBox="0 0 52 52">
+                        <circle class="checkmark-circle" cx="26" cy="26" r="25" fill="none" />
+                        <path class="checkmark-check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8" />
+                    </svg>
+                    <h3 class="success-title">Payment Confirmed! 🎉</h3>
+                    <p class="success-sub" id="succ-sub"></p>
+                    <div class="receipt-box" id="receipt-content"></div>
+                    <div class="receipt-actions" style="margin-top:12px">
+                        <button class="btn btn-ghost" onclick="downloadReceipt()">⬇ Receipt</button>
+                        <button class="btn btn-primary" onclick="closePayModal()">Done ✓</button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Success parking modal -->
+    <div id="park-success-modal" class="sp-modal-overlay">
+        <div class="sp-modal" style="max-width:380px" onclick="event.stopPropagation()">
+            <div class="sp-modal-body" style="text-align:center;padding:32px">
+                <div style="font-size:56px;margin-bottom:12px">✅</div>
+                <h3 style="font-size:20px;font-weight:800;margin-bottom:8px">Slot Assigned!</h3>
+                <p style="font-size:13px;color:var(--text-2);margin-bottom:20px" id="slot-assigned-msg">Your vehicle has
+                    been parked.</p>
+                <div style="background:linear-gradient(135deg,rgba(59,130,246,.1),rgba(124,58,237,.06));border:1px solid rgba(59,130,246,.2);border-radius:var(--r-md);padding:16px;margin-bottom:20px;font-size:24px;font-weight:800;font-family:monospace;color:var(--blue)"
+                    id="slot-assigned-display">F1-S4</div>
+                <button class="btn btn-primary btn-full" onclick="closeParkModal()">Got it!</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="sp-toast"></div>
+    <script src="user.js"></script>
+</body>
+
+</html>

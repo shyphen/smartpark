@@ -1,0 +1,9 @@
+# Netlify configuration for SmartPark frontend
+[build]
+  publish = "."
+
+# SPA redirect — serve index.html for all routes
+[[redirects]]
+  from = "/*"
+  to   = "/index.html"
+  status = 200
