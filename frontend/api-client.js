@@ -18,7 +18,7 @@
  * (same as before — fully functional offline).
  */
 
-const RENDER_BACKEND_URL = 'https://smartpark-api.onrender.com'; // ← PASTE YOUR RENDER URL
+const RENDER_BACKEND_URL = 'https://smartpark-g1mg.onrender.com'; // ← PASTE YOUR RENDER URL
 
 (function () {
     'use strict';
